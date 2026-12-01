@@ -16,15 +16,15 @@ Route::get('/', function () {
     return view('welcome', compact('carreras'));
 })->name('inicio');
 
-// NUEVA RUTA: Vista detallada dinámica para cada carrera
+// Vista detallada dinámica para cada carrera
 Route::get('/especialidad/{id}', function ($id) {
     $carrera = Carrera::findOrFail($id);
-    // Pasamos todas las carreras para el formulario de inscripción
     $carreras = Carrera::where('anio_academico', 2027)->get();
 
     return view('oferta.show', compact('carrera', 'carreras'));
 })->name('oferta.show');
 
+// Matrícula pública
 Route::get('/matricula', [MatriculaController::class, 'create'])->name('matriculas.create');
 Route::post('/matricula', [MatriculaController::class, 'store'])->middleware('throttle:10,1')->name('matriculas.store');
 
@@ -53,6 +53,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('/matriculas/listado', [MatriculaController::class, 'listado'])->name('matriculas.listado');
     Route::patch('/matriculas/{matricula}/estado', [MatriculaController::class, 'update'])->name('matriculas.update');
     Route::get('/matriculas/{matricula}/imprimir', [MatriculaController::class, 'show'])->name('matriculas.print');
+    Route::get('/matriculas/{matricula}/pdf', [MatriculaController::class, 'pdf'])->name('matriculas.pdf');
 
     Route::resource('carreras', CarreraController::class);
 

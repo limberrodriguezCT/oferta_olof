@@ -6,31 +6,48 @@
     <title>{{ $carrera->nombre }} | CT Olof Palme</title>
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
-<body class="antialiased text-gray-800 font-sans" 
+<body class="antialiased text-gray-800 font-sans"
       style="
         background-color: #EBE9E1;
-        background-image: 
+        background-image:
           linear-gradient(to right, rgba(0, 56, 118, 0.05) 1px, transparent 1px),
           linear-gradient(to bottom, rgba(0, 56, 118, 0.05) 1px, transparent 1px);
         background-size: 40px 40px;
       ">
 
-    <!-- Encabezado con Logo -->
+    <!-- Encabezado unificado -->
     <header class="bg-white shadow-md py-3 sticky top-0 z-40 border-b-4 border-[#8cc63f]">
-        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex justify-between items-center">
-            <div class="flex items-center">
-                <a href="{{ route('inicio') }}">
-                    <img src="{{ asset('img/logo-ct.png') }}" alt="Logo CT Olof Palme" class="h-14 w-auto object-contain">
-                </a>
-            </div>
-            <div>
-                <a href="{{ route('inicio') }}" class="text-[#0089D0] font-bold hover:text-[#8cc63f] transition duration-300 flex items-center gap-2">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"></path></svg>
-                    Volver al Inicio
-                </a>
-            </div>
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-wrap justify-between items-center gap-4">
+            <a href="{{ route('inicio') }}" class="flex items-center">
+                <img src="{{ asset('img/logo-ct.png') }}" alt="Logo CT Olof Palme" class="h-14 w-auto object-contain">
+            </a>
+
+            <nav class="flex flex-wrap items-center gap-4 md:gap-6 text-sm md:text-base font-bold">
+                <a href="{{ route('inicio') }}" class="text-[#003876] hover:text-[#0089D0] transition">Inicio</a>
+                <a href="{{ route('inicio') }}#carreras" class="text-[#003876] hover:text-[#0089D0] transition">Especialidades</a>
+                <a href="{{ route('matriculas.create') }}" class="text-[#E91E63] hover:text-pink-700 transition">Matrícula 2027</a>
+                <a href="{{ route('inicio') }}#ubicacion" class="text-[#003876] hover:text-[#0089D0] transition">Ubicación</a>
+                @auth
+                    <a href="{{ route('dashboard') }}" class="bg-[#0089D0] hover:bg-[#003876] text-white px-4 py-2 rounded-full text-xs md:text-sm transition shadow">Ir al Panel</a>
+                @else
+                    <a href="{{ route('login') }}" class="bg-[#003876] hover:bg-[#0089D0] text-white px-4 py-2 rounded-full text-xs md:text-sm transition shadow">Acceso Administrador</a>
+                @endauth
+            </nav>
         </div>
     </header>
+
+    @if ($errors->any())
+        <section class="max-w-7xl mx-auto px-4 pt-8">
+            <div role="alert" class="bg-red-50 text-red-800 border border-red-200 rounded-2xl p-6 shadow">
+                <p class="font-bold">Revise los campos indicados antes de enviar:</p>
+                <ul class="list-disc pl-5 mt-2">
+                    @foreach ($errors->all() as $error)
+                        <li>{{ $error }}</li>
+                    @endforeach
+                </ul>
+            </div>
+        </section>
+    @endif
 
     <!-- Presentación Principal de la Carrera -->
     <section class="max-w-7xl mx-auto px-4 py-10">
@@ -54,15 +71,17 @@
     </section>
 
     <div class="max-w-7xl mx-auto px-4">
-        <a href="{{ route('matriculas.create', ['carrera_id' => $carrera->id]) }}" class="inline-block bg-[#E91E63] hover:bg-pink-700 text-white font-bold px-8 py-4 rounded-xl shadow-lg transition">Solicitar matrícula en esta especialidad</a>
+        <a href="{{ route('matriculas.create', ['carrera_id' => $carrera->id]) }}" class="inline-block bg-[#E91E63] hover:bg-pink-700 text-white font-bold px-8 py-4 rounded-xl shadow-lg transition">
+            Solicitar matrícula en esta especialidad
+        </a>
     </div>
 
     <!-- Detalles, Video y Formulario -->
     <section class="max-w-7xl mx-auto px-4 py-8 grid grid-cols-1 lg:grid-cols-12 gap-10">
-        
+
         <!-- Columna Izquierda: Información Técnica -->
         <div class="lg:col-span-7 space-y-8">
-            
+
             <!-- Perfil Profesional -->
             <div class="bg-white p-8 rounded-2xl shadow-lg border-l-8 border-[#8cc63f]">
                 <h3 class="text-2xl font-extrabold text-[#003876] mb-4 flex items-center gap-2">
@@ -70,13 +89,12 @@
                     Perfil Profesional
                 </h3>
                 @if (!empty($carrera->perfil_profesional))
+                    @php
+                        $perfiles_array = explode("\n", $carrera->perfil_profesional);
+                    @endphp
                     <ul class="list-disc pl-5 text-gray-700 leading-relaxed font-medium space-y-1">
-                        @php
-                            $perfiles_array = explode("\n", $carrera->perfil_profesional);
-                        @endphp
-                        
                         @foreach ($perfiles_array as $perfil)
-                            @if (trim($perfil) != '')
+                            @if (trim($perfil) !== '')
                                 <li>{{ trim($perfil) }}</li>
                             @endif
                         @endforeach
@@ -93,13 +111,12 @@
                     Cargos u Ocupaciones
                 </h3>
                 @if (!empty($carrera->cargos_ocupaciones))
+                    @php
+                        $cargos_array = explode("\n", $carrera->cargos_ocupaciones);
+                    @endphp
                     <ul class="list-disc pl-5 text-gray-700 leading-relaxed font-medium space-y-1">
-                        @php
-                            $cargos_array = explode("\n", $carrera->cargos_ocupaciones);
-                        @endphp
-                        
                         @foreach ($cargos_array as $cargo)
-                            @if (trim($cargo) != '')
+                            @if (trim($cargo) !== '')
                                 <li>{{ trim($cargo) }}</li>
                             @endif
                         @endforeach
@@ -114,13 +131,12 @@
                 <div class="bg-gray-50 p-6 rounded-2xl border border-gray-200 shadow-sm">
                     <h3 class="text-lg font-extrabold text-[#003876] mb-2">Ámbito Profesional</h3>
                     @if (!empty($carrera->ambito_profesional))
+                        @php
+                            $ambitos_array = explode("\n", $carrera->ambito_profesional);
+                        @endphp
                         <ul class="list-disc pl-5 text-gray-700 font-medium space-y-1">
-                            @php
-                                $ambitos_array = explode("\n", $carrera->ambito_profesional);
-                            @endphp
-                            
                             @foreach ($ambitos_array as $ambito)
-                                @if (trim($ambito) != '')
+                                @if (trim($ambito) !== '')
                                     <li>{{ trim($ambito) }}</li>
                                 @endif
                             @endforeach
@@ -129,18 +145,17 @@
                         <p class="text-gray-700 font-medium">Información no especificada.</p>
                     @endif
                 </div>
-                
+
                 <!-- Requisitos de Ingreso -->
                 <div class="bg-blue-50 p-6 rounded-2xl border border-[#0089D0] shadow-sm">
                     <h3 class="text-lg font-extrabold text-[#0089D0] mb-2">Requisitos de Ingreso</h3>
                     @if (!empty($carrera->requisitos))
+                        @php
+                            $requisitos_array = explode("\n", $carrera->requisitos);
+                        @endphp
                         <ul class="list-disc pl-5 text-[#003876] font-bold space-y-1">
-                            @php
-                                $requisitos_array = explode("\n", $carrera->requisitos);
-                            @endphp
-                            
                             @foreach ($requisitos_array as $requisito)
-                                @if (trim($requisito) != '')
+                                @if (trim($requisito) !== '')
                                     <li>{{ trim($requisito) }}</li>
                                 @endif
                             @endforeach
@@ -153,9 +168,9 @@
 
         </div>
 
-        <!-- Columna Derecha: Video y Formulario de Matrícula -->
+        <!-- Columna Derecha: Video y Formulario de Prospectos -->
         <div class="lg:col-span-5 space-y-8">
-            
+
             @if ($carrera->embed_video)
                 <div class="bg-white p-2 rounded-2xl shadow-xl border-4 border-gray-100">
                     <div class="aspect-w-16 aspect-h-9 rounded-xl overflow-hidden bg-black">
@@ -167,33 +182,37 @@
             <div class="bg-white p-8 rounded-2xl shadow-xl border-t-8 border-[#E91E63] relative overflow-hidden">
                 <h3 class="text-2xl font-black text-[#003876] mb-2 uppercase">¡Asegure su cupo!</h3>
                 <p class="text-gray-600 mb-6 font-medium">Deje sus datos y nos contactaremos para la matrícula en esta especialidad.</p>
-                
+
                 <form action="{{ route('interesados.store') }}" method="POST">
                     @csrf
                     <div class="mb-5">
-                        <label class="block text-sm font-bold text-[#003876] mb-2">Nombre Completo</label>
-                        <input type="text" name="nombre_completo" class="w-full rounded-xl border-gray-300 focus:border-[#E91E63] focus:ring-[#E91E63] bg-gray-50 focus:bg-white transition" required>
+                        <label class="block text-sm font-bold text-[#003876] mb-2">Nombre Completo <span class="text-[#E91E63]">*</span></label>
+                        <input type="text" name="nombre_completo" value="{{ old('nombre_completo') }}" oninput="this.value = this.value.toUpperCase()" class="w-full rounded-xl border-gray-300 uppercase focus:border-[#E91E63] focus:ring-[#E91E63] bg-gray-50 focus:bg-white transition" required>
+                        @error('nombre_completo')<p class="text-sm text-red-600 mt-1">{{ $message }}</p>@enderror
                     </div>
 
                     <div class="mb-5">
-                        <label class="block text-sm font-bold text-[#003876] mb-2">Teléfono (WhatsApp)</label>
-                        <input type="text" name="telefono" class="w-full rounded-xl border-gray-300 focus:border-[#E91E63] focus:ring-[#E91E63] bg-gray-50 focus:bg-white transition" required>
+                        <label class="block text-sm font-bold text-[#003876] mb-2">Teléfono (WhatsApp) <span class="text-[#E91E63]">*</span></label>
+                        <input type="text" name="telefono" value="{{ old('telefono') }}" class="w-full rounded-xl border-gray-300 focus:border-[#E91E63] focus:ring-[#E91E63] bg-gray-50 focus:bg-white transition" required>
+                        @error('telefono')<p class="text-sm text-red-600 mt-1">{{ $message }}</p>@enderror
                     </div>
 
                     <div class="mb-5">
                         <label class="block text-sm font-bold text-[#003876] mb-2">Correo Electrónico (Opcional)</label>
-                        <input type="email" name="correo" class="w-full rounded-xl border-gray-300 focus:border-[#E91E63] focus:ring-[#E91E63] bg-gray-50 focus:bg-white transition">
+                        <input type="email" name="correo" value="{{ old('correo') }}" class="w-full rounded-xl border-gray-300 focus:border-[#E91E63] focus:ring-[#E91E63] bg-gray-50 focus:bg-white transition">
+                        @error('correo')<p class="text-sm text-red-600 mt-1">{{ $message }}</p>@enderror
                     </div>
 
                     <div class="mb-8">
-                        <label class="block text-sm font-bold text-[#003876] mb-2">Especialidad de Interés</label>
+                        <label class="block text-sm font-bold text-[#003876] mb-2">Especialidad de Interés <span class="text-[#E91E63]">*</span></label>
                         <select name="carrera_id" class="w-full rounded-xl border-gray-300 focus:border-[#E91E63] focus:ring-[#E91E63] bg-gray-50 transition" required>
                             @foreach ($carreras as $opcion)
-                                <option value="{{ $opcion->id }}" {{ $carrera->id == $opcion->id ? 'selected' : '' }}>
-                                    {{ $opcion->nombre }}
+                                <option value="{{ $opcion->id }}" {{ (string) old('carrera_id', $carrera->id) === (string) $opcion->id ? 'selected' : '' }}>
+                                    {{ mb_strtoupper($opcion->nombre, 'UTF-8') }}
                                 </option>
                             @endforeach
                         </select>
+                        @error('carrera_id')<p class="text-sm text-red-600 mt-1">{{ $message }}</p>@enderror
                     </div>
 
                     <button type="submit" class="w-full bg-[#E91E63] hover:bg-pink-700 text-white font-bold py-4 rounded-xl shadow-lg transition duration-300 transform hover:-translate-y-1 text-lg">

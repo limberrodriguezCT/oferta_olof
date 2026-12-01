@@ -7,6 +7,7 @@ use App\Http\Requests\StoreMatriculaRequest;
 use App\Http\Requests\UpdateMatriculaEstadoRequest;
 use App\Models\Carrera;
 use App\Models\Matricula;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Response;
@@ -80,17 +81,47 @@ class MatriculaController extends Controller
 
     public function update(UpdateMatriculaEstadoRequest $request, Matricula $matricula): RedirectResponse
     {
-        $matricula->vista = $request->boolean('vista');
-        $matricula->estado = $request->validated('estado');
+        $estadoAnterior = $matricula->estado;
+        $nuevoEstado = $request->validated('estado');
+
+        $matricula->vista = $nuevoEstado === 'confirmada' ? true : $request->boolean('vista');
+        $matricula->estado = $nuevoEstado;
         $matricula->save();
 
-        return back()->with('success', 'Seguimiento de matrícula actualizado.');
+        $redireccion = back()->with('success', 'Seguimiento de matrícula actualizado.');
+
+        if ($nuevoEstado === 'confirmada') {
+            $whatsappUrl = $matricula->whatsappConfirmacionUrl();
+            if ($whatsappUrl) {
+                $redireccion
+                    ->with('whatsapp_url', $whatsappUrl)
+                    ->with('pdf_download_url', route('matriculas.pdf', $matricula))
+                    ->with('pdf_filename', $matricula->nombreArchivoPdf())
+                    ->with('whatsapp_participante', $matricula->nombreCompleto())
+                    ->with('success', $estadoAnterior === 'confirmada'
+                        ? 'Seguimiento actualizado. Se descargó nuevamente el PDF y se preparó WhatsApp.'
+                        : '¡Matrícula confirmada! Se descargó el PDF oficial y se abrió WhatsApp para enviarlo al estudiante.');
+            }
+        }
+
+        return $redireccion;
     }
 
     public function show(Matricula $matricula): Response
     {
-        return response()->view('matriculas.print', compact('matricula'))
+        $esPdf = false;
+
+        return response()->view('matriculas.print', compact('matricula', 'esPdf'))
             ->header('Cache-Control', 'private, no-store');
+    }
+
+    public function pdf(Matricula $matricula): Response
+    {
+        $esPdf = true;
+
+        return Pdf::loadView('matriculas.print', compact('matricula', 'esPdf'))
+            ->setPaper('a4', 'portrait')
+            ->download($matricula->nombreArchivoPdf());
     }
 
     public function create(): View
@@ -105,13 +136,21 @@ class MatriculaController extends Controller
         $datos = $request->validated();
         $carrera = Carrera::findOrFail($datos['carrera_id']);
 
-        Matricula::create(array_merge($datos, [
-            'carrera_nombre' => $carrera->nombre,
+        $matricula = Matricula::create(array_merge($datos, [
+            'carrera_nombre' => mb_strtoupper($carrera->nombre, 'UTF-8'),
             'anio_academico' => $carrera->anio_academico,
-            'centro_tecnologico' => 'Centro Tecnológico Olof Palme',
+            'centro_tecnologico' => 'CENTRO TECNOLÓGICO OLOF PALME',
             'fecha_matricula' => now('America/Managua')->toDateString(),
         ]));
 
-        return redirect()->route('matriculas.create')->with('matricula_success', 'Su formulario de matrícula ha sido recibido. El centro se comunicará con usted para confirmar el proceso.');
+        return redirect()
+            ->route('inicio')
+            ->with('success', '¡Solicitud de matrícula enviada correctamente! Pronto recibirá su Hoja de Matrícula en PDF por WhatsApp.')
+            ->with('matricula_recibida', [
+                'participante' => $matricula->nombreCompleto(),
+                'carrera' => $matricula->carrera_nombre,
+                'telefono' => $matricula->telefono_celular,
+                'fecha' => $matricula->fecha_matricula->format('d/m/Y'),
+            ]);
     }
 }
