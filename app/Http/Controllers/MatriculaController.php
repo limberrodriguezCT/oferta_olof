@@ -7,11 +7,13 @@ use App\Http\Requests\StoreMatriculaRequest;
 use App\Http\Requests\UpdateMatriculaEstadoRequest;
 use App\Models\Carrera;
 use App\Models\Matricula;
-use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Response;
+use Illuminate\Support\Str;
 use Illuminate\View\View;
+use RuntimeException;
+use Throwable;
 
 class MatriculaController extends Controller
 {
@@ -95,7 +97,7 @@ class MatriculaController extends Controller
             if ($whatsappUrl) {
                 $redireccion
                     ->with('whatsapp_url', $whatsappUrl)
-                    ->with('pdf_download_url', route('matriculas.pdf', $matricula))
+                    ->with('pdf_download_url', route('matriculas.pdf', $matricula, false))
                     ->with('pdf_filename', $matricula->nombreArchivoPdf())
                     ->with('whatsapp_participante', $matricula->nombreCompleto())
                     ->with('success', $estadoAnterior === 'confirmada'
@@ -110,18 +112,158 @@ class MatriculaController extends Controller
     public function show(Matricula $matricula): Response
     {
         $esPdf = false;
+        $modoNavegadorPdf = false;
 
-        return response()->view('matriculas.print', compact('matricula', 'esPdf'))
+        return response()->view('matriculas.print', compact('matricula', 'esPdf', 'modoNavegadorPdf'))
             ->header('Cache-Control', 'private, no-store');
     }
 
     public function pdf(Matricula $matricula): Response
     {
-        $esPdf = true;
+        while (ob_get_level() > 0) {
+            ob_end_clean();
+        }
 
-        return Pdf::loadView('matriculas.print', compact('matricula', 'esPdf'))
-            ->setPaper('a4', 'portrait')
-            ->download($matricula->nombreArchivoPdf());
+        try {
+            $contenidoPdf = $this->generarPdfConNavegador($matricula) ?? $this->generarPdfConDompdf($matricula);
+
+            return response($contenidoPdf, 200, [
+                'Content-Type' => 'application/pdf',
+                'Content-Disposition' => 'attachment; filename="'.$matricula->nombreArchivoPdf().'"',
+                'Content-Length' => strlen($contenidoPdf),
+                'Cache-Control' => 'private, no-store, no-cache, must-revalidate',
+            ]);
+        } catch (Throwable $e) {
+            return response('Error al generar PDF: '.$e->getMessage(), 500, [
+                'Content-Type' => 'text/plain; charset=UTF-8',
+            ]);
+        }
+    }
+
+    private function generarPdfConNavegador(Matricula $matricula): ?string
+    {
+        if (! function_exists('proc_open')) {
+            return null;
+        }
+
+        $navegador = $this->detectarNavegadorHeadless();
+        if (! $navegador) {
+            return null;
+        }
+
+        $directorioTemporal = storage_path('framework/cache/pdf_temp');
+        if (! is_dir($directorioTemporal)) {
+            @mkdir($directorioTemporal, 0775, true);
+        }
+
+        $token = Str::random(16);
+        $rutaHtml = $directorioTemporal.DIRECTORY_SEPARATOR."hoja_{$token}.html";
+        $rutaPdf = $directorioTemporal.DIRECTORY_SEPARATOR."hoja_{$token}.pdf";
+        $perfilUsuario = $directorioTemporal.DIRECTORY_SEPARATOR.'browser_profile';
+
+        try {
+            $esPdf = true;
+            $modoNavegadorPdf = true;
+            $html = view('matriculas.print', compact('matricula', 'esPdf', 'modoNavegadorPdf'))->render();
+            file_put_contents($rutaHtml, $html);
+
+            $uriHtml = 'file:///'.ltrim(str_replace('\\', '/', $rutaHtml), '/');
+            $comando = [
+                $navegador,
+                '--headless',
+                '--disable-gpu',
+                '--no-sandbox',
+                '--disable-dev-shm-usage',
+                '--no-first-run',
+                '--no-default-browser-check',
+                '--no-pdf-header-footer',
+                '--user-data-dir='.$perfilUsuario,
+                '--print-to-pdf='.$rutaPdf,
+                $uriHtml,
+            ];
+
+            $proceso = proc_open($comando, [
+                0 => ['pipe', 'r'],
+                1 => ['pipe', 'w'],
+                2 => ['pipe', 'w'],
+            ], $pipes);
+
+            if (! is_resource($proceso)) {
+                return null;
+            }
+
+            fclose($pipes[0]);
+            stream_get_contents($pipes[1]);
+            stream_get_contents($pipes[2]);
+            fclose($pipes[1]);
+            fclose($pipes[2]);
+            proc_close($proceso);
+
+            if (! is_file($rutaPdf) or filesize($rutaPdf) < 1000) {
+                return null;
+            }
+
+            return (string) file_get_contents($rutaPdf);
+        } catch (Throwable) {
+            return null;
+        } finally {
+            @unlink($rutaHtml);
+            @unlink($rutaPdf);
+        }
+    }
+
+    private function detectarNavegadorHeadless(): ?string
+    {
+        $localAppData = getenv('LOCALAPPDATA') ?: '';
+        $rutas = [
+            'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
+            'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe',
+            'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
+            'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe',
+            'C:\\Program Files\\BraveSoftware\\Brave-Browser\\Application\\brave.exe',
+            $localAppData.'\\Microsoft\\Edge\\Application\\msedge.exe',
+            $localAppData.'\\Google\\Chrome\\Application\\chrome.exe',
+            $localAppData.'\\BraveSoftware\\Brave-Browser\\Application\\brave.exe',
+            '/usr/bin/microsoft-edge',
+            '/usr/bin/google-chrome',
+            '/usr/bin/chromium',
+            '/usr/bin/chromium-browser',
+        ];
+
+        foreach ($rutas as $ruta) {
+            if ($ruta !== '' && is_file($ruta)) {
+                return $ruta;
+            }
+        }
+
+        return null;
+    }
+
+    private function generarPdfConDompdf(Matricula $matricula): string
+    {
+        $esPdf = true;
+        $modoNavegadorPdf = false;
+
+        if (class_exists(\Barryvdh\DomPDF\Facade\Pdf::class)) {
+            return \Barryvdh\DomPDF\Facade\Pdf::loadView('matriculas.print', compact('matricula', 'esPdf', 'modoNavegadorPdf'))
+                ->setPaper('a4', 'portrait')
+                ->output();
+        }
+
+        if (class_exists(\Dompdf\Dompdf::class)) {
+            $html = view('matriculas.print', compact('matricula', 'esPdf', 'modoNavegadorPdf'))->render();
+            $opciones = new \Dompdf\Options();
+            $opciones->set('isRemoteEnabled', true);
+            $opciones->set('defaultFont', 'Times-Roman');
+            $dompdf = new \Dompdf\Dompdf($opciones);
+            $dompdf->loadHtml($html, 'UTF-8');
+            $dompdf->setPaper('A4', 'portrait');
+            $dompdf->render();
+
+            return $dompdf->output();
+        }
+
+        throw new RuntimeException('No se encontró un motor PDF disponible.');
     }
 
     public function create(): View

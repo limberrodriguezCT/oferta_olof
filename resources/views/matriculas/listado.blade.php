@@ -1,10 +1,19 @@
 <x-app-layout>
+    @php
+        $opcionesOrden = [
+            'recientes' => 'Más recientes',
+            'antiguas' => 'Más antiguas',
+            'nombre' => 'Nombre',
+        ];
+        $listaErrores = session('errors')?->all() ?? [];
+    @endphp
+
     <div class="w-full min-w-0 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 flex flex-col gap-5">
 
         <!-- Encabezado de la especialidad -->
         <div class="bg-white rounded-2xl shadow-sm border border-gray-200 border-l-8 border-l-[#003876] px-6 py-4 flex flex-wrap items-center justify-between gap-4">
             <div>
-                <a href="{{ route('matriculas.index') }}" class="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-[#0089D0] hover:text-[#003876] transition mb-1">
+                <a href="{{ route('matriculas.index', [], false) }}" class="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-[#0089D0] hover:text-[#003876] transition mb-1">
                     <span>← Volver a especialidades</span>
                 </a>
                 <div class="flex flex-wrap items-center gap-2.5">
@@ -20,10 +29,10 @@
             </div>
         </div>
 
-        @if ($errors->any())
+        @if (count($listaErrores))
             <div role="alert" class="bg-red-50 border border-red-200 p-4 rounded-xl text-red-700 text-sm">
                 <ul class="list-disc pl-5">
-                    @foreach ($errors->all() as $error)
+                    @foreach ($listaErrores as $error)
                         <li>{{ $error }}</li>
                     @endforeach
                 </ul>
@@ -74,10 +83,10 @@
             </script>
         @endif
 
-        <!-- Filtros compactos (2 filas en pantalla de laptop/escritorio) -->
-        <form method="GET" action="{{ route('matriculas.listado') }}" class="min-w-0 bg-white px-5 py-4 rounded-2xl shadow-sm border border-gray-200 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-6 gap-3">
-            @foreach ($grupo as $key => $value)
-                <input type="hidden" name="{{ $key }}" value="{{ $value }}">
+        <!-- Filtros compactos -->
+        <form method="GET" action="{{ route('matriculas.listado', [], false) }}" class="min-w-0 bg-white px-5 py-4 rounded-2xl shadow-sm border border-gray-200 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-6 gap-3">
+            @foreach ($grupo as $clave => $valor)
+                <input type="hidden" name="{{ $clave }}" value="{{ $valor }}">
             @endforeach
 
             <div class="md:col-span-2 lg:col-span-3">
@@ -99,8 +108,8 @@
                 <label for="estado" class="block text-[11px] font-extrabold uppercase tracking-wider text-[#003876] mb-1">Estado</label>
                 <select id="estado" name="estado" class="w-full rounded-xl border-gray-300 py-2 text-sm">
                     <option value="">Todos</option>
-                    @foreach ($estados as $value => $label)
-                        <option value="{{ $value }}" @selected(($filtros['estado'] ?? '') === $value)>{{ $label }}</option>
+                    @foreach ($estados as $estadoValor => $estadoEtiqueta)
+                        <option value="{{ $estadoValor }}" @selected(($filtros['estado'] ?? '') === $estadoValor)>{{ $estadoEtiqueta }}</option>
                     @endforeach
                 </select>
             </div>
@@ -117,8 +126,8 @@
             <div class="lg:col-span-2">
                 <label for="orden" class="block text-[11px] font-extrabold uppercase tracking-wider text-[#003876] mb-1">Ordenar por</label>
                 <select id="orden" name="orden" class="w-full rounded-xl border-gray-300 py-2 text-sm">
-                    @foreach (['recientes' => 'Más recientes', 'antiguas' => 'Más antiguas', 'nombre' => 'Nombre'] as $value => $label)
-                        <option value="{{ $value }}" @selected(($filtros['orden'] ?? 'recientes') === $value)>{{ $label }}</option>
+                    @foreach ($opcionesOrden as $ordenValor => $ordenEtiqueta)
+                        <option value="{{ $ordenValor }}" @selected(($filtros['orden'] ?? 'recientes') === $ordenValor)>{{ $ordenEtiqueta }}</option>
                     @endforeach
                 </select>
             </div>
@@ -127,7 +136,7 @@
                 <button class="flex-1 bg-[#0089D0] hover:bg-[#003876] text-white font-bold text-sm px-4 py-2 rounded-xl transition shadow-sm">
                     Filtrar
                 </button>
-                <a href="{{ route('matriculas.listado', $grupo) }}" class="border border-gray-300 bg-gray-50 hover:bg-gray-100 text-gray-700 font-bold text-sm px-4 py-2 rounded-xl transition">
+                <a href="{{ route('matriculas.listado', $grupo, false) }}" class="border border-gray-300 bg-gray-50 hover:bg-gray-100 text-gray-700 font-bold text-sm px-4 py-2 rounded-xl transition">
                     Limpiar
                 </a>
             </div>
@@ -148,6 +157,11 @@
                     </thead>
                     <tbody class="divide-y divide-gray-200">
                     @forelse ($matriculas as $matricula)
+                        @php
+                            $urlWhatsapp = $matricula->whatsappConfirmacionUrl();
+                            $urlPdfRelativa = route('matriculas.pdf', $matricula, false);
+                            $urlPrintRelativa = route('matriculas.print', $matricula, false);
+                        @endphp
                         <tr class="{{ $matricula->vista ? 'bg-white hover:bg-gray-50' : 'bg-blue-50/60 hover:bg-blue-50' }} transition">
                             <td class="px-5 py-3.5 align-middle">
                                 <p class="font-extrabold text-[#003876] text-sm">{{ $matricula->nombreCompleto() }}</p>
@@ -173,7 +187,7 @@
                                 {{ $matricula->fecha_matricula->format('d/m/Y') }}
                             </td>
                             <td class="px-4 py-3.5 align-middle">
-                                <form method="POST" action="{{ route('matriculas.update', $matricula) }}" class="flex flex-col gap-1.5 min-w-[180px]">
+                                <form method="POST" action="{{ route('matriculas.update', $matricula, false) }}" class="flex flex-col gap-1.5 min-w-[180px]">
                                     @csrf
                                     @method('PATCH')
                                     <div class="grid grid-cols-2 gap-1.5">
@@ -182,8 +196,8 @@
                                             <option value="1" @selected($matricula->vista)>Vista</option>
                                         </select>
                                         <select name="estado" aria-label="Estado de {{ $matricula->primer_nombre }}" class="rounded-lg text-xs py-1.5 border-gray-300">
-                                            @foreach ($estados as $value => $label)
-                                                <option value="{{ $value }}" @selected($matricula->estado === $value)>{{ $label }}</option>
+                                            @foreach ($estados as $estadoValor => $estadoEtiqueta)
+                                                <option value="{{ $estadoValor }}" @selected($matricula->estado === $estadoValor)>{{ $estadoEtiqueta }}</option>
                                             @endforeach
                                         </select>
                                     </div>
@@ -195,18 +209,18 @@
                             <td class="px-5 py-3.5 align-middle">
                                 <div class="flex flex-col gap-1.5 min-w-[175px]">
                                     <div class="grid grid-cols-2 gap-1.5">
-                                        <a href="{{ route('matriculas.print', $matricula) }}" target="_blank" rel="noopener" class="text-center whitespace-nowrap bg-[#0089D0] hover:bg-[#0074B2] text-white text-xs font-bold px-2.5 py-1.5 rounded-lg transition">
+                                        <a href="{{ $urlPrintRelativa }}" target="_blank" rel="noopener" class="text-center whitespace-nowrap bg-[#0089D0] hover:bg-[#0074B2] text-white text-xs font-bold px-2.5 py-1.5 rounded-lg transition">
                                             Imprimir
                                         </a>
-                                        <a href="{{ route('matriculas.pdf', $matricula) }}" class="text-center whitespace-nowrap bg-[#003876] hover:bg-slate-800 text-white text-xs font-bold px-2.5 py-1.5 rounded-lg transition">
+                                        <a href="{{ $urlPdfRelativa }}" class="text-center whitespace-nowrap bg-[#003876] hover:bg-slate-800 text-white text-xs font-bold px-2.5 py-1.5 rounded-lg transition">
                                             Bajar PDF
                                         </a>
                                     </div>
-                                    @if ($matricula->estado === 'confirmada' && $matricula->whatsappConfirmacionUrl())
+                                    @if ($matricula->estado === 'confirmada' && $urlWhatsapp)
                                         <button type="button"
                                                 onclick="compartirPaqueteWhatsApp(this)"
-                                                data-pdf-url="{{ route('matriculas.pdf', $matricula) }}"
-                                                data-whatsapp-url="{{ $matricula->whatsappConfirmacionUrl() }}"
+                                                data-pdf-url="{{ $urlPdfRelativa }}"
+                                                data-whatsapp-url="{{ $urlWhatsapp }}"
                                                 data-filename="{{ $matricula->nombreArchivoPdf() }}"
                                                 data-participante="{{ $matricula->nombreCompleto() }}"
                                                 class="w-full text-center whitespace-nowrap bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold px-3 py-1.5 rounded-lg transition shadow-sm">
@@ -242,6 +256,13 @@
 
             try {
                 const respuesta = await fetch(pdfUrl, { credentials: 'same-origin' });
+                const tipoContenido = respuesta.headers.get('content-type') || '';
+
+                if (!respuesta.ok || !tipoContenido.includes('application/pdf')) {
+                    const detalleError = await respuesta.text();
+                    throw new Error(detalleError.slice(0, 220) || 'Respuesta inválida del servidor.');
+                }
+
                 const blob = await respuesta.blob();
                 const archivoPdf = new File([blob], filename, { type: 'application/pdf' });
                 const textoMensaje = decodeURIComponent((whatsappUrl.split('?text=')[1] || '').replace(/\+/g, ' '));
@@ -266,7 +287,7 @@
 
                 window.open(whatsappUrl, '_blank', 'noopener');
             } catch (error) {
-                window.open(whatsappUrl, '_blank', 'noopener');
+                alert('Error al generar el PDF: ' + error.message);
             } finally {
                 boton.disabled = false;
                 boton.textContent = textoOriginal;
